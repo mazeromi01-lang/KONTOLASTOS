@@ -121,7 +121,7 @@ function findSubmitControl(win, field) {
 }
 
 function setInputValue(win, input, value) {
-  input.focus();
+  input.focus({ preventScroll: true });
   const prototype = Object.getPrototypeOf(input);
   const setter = Object.getOwnPropertyDescriptor(prototype, "value")?.set;
   if (setter) setter.call(input, value);
@@ -205,6 +205,18 @@ function keData(img) {
     dataCache.set(img, data);
     return data;
   } catch { return ""; }
+}
+
+// Muat gambar lazy tanpa menggulir halaman, supaya layar pengguna tidak loncat.
+const sudahDimuat = new WeakSet();
+function muatGambar(win) {
+  for (const img of win.document.images) {
+    if (sudahDimuat.has(img)) continue;
+    sudahDimuat.add(img);
+    img.loading = "eager";
+    const lazy = img.getAttribute("data-src");
+    if (lazy) img.src = lazy;
+  }
 }
 
 function bukaSorotan(win, task) {
@@ -333,7 +345,7 @@ async function waitForResult(win, client, task, timeout = task.single ? 25000 : 
   let last = null, sig = "", stableAt = 0;
   while (Date.now() - start < timeout && !task.done) {
     try {
-      win.scrollTo(0, 1e6);
+      muatGambar(win);
       const result = extractPage(win, client, task);
       if (["blocked", "login_required"].includes(result.status)) return task.best || result;
       last = result;
@@ -357,6 +369,9 @@ async function automateCurrentPage(win, client, task) {
     finishTask(task, { ok: false, status: "page_error", site: task.site.name, message: "Halaman tidak selesai dimuat." });
     return;
   }
+  for (const type of ["wheel", "touchstart", "pointerdown", "keydown"]) {
+    win.addEventListener(type, (event) => { if (event.isTrusted) task.disentuh = true; }, { passive: true, capture: true });
+  }
   await sleep(500);
   let pageText = "";
   try { pageText = win.document.body?.innerText || ""; } catch {}
@@ -379,7 +394,7 @@ async function automateCurrentPage(win, client, task) {
     const { form, button } = findSubmitControl(win, field);
     task.submitted = true;
     try {
-      win.scrollTo(0, 1e6);
+      muatGambar(win);
       await sleep(600);
       task.before = new Set([...win.document.images].map(rawSrc));
       setInputValue(win, field, task.username);
@@ -402,7 +417,7 @@ async function automateCurrentPage(win, client, task) {
   if (task.single) try {
     const el = [...win.document.body.querySelectorAll("*")].find((e) => !e.children.length &&
       e.textContent.toLowerCase().includes(task.username.toLowerCase()) && isVisible(win, e));
-    win.scrollTo(0, el ? el.getBoundingClientRect().top + win.scrollY - 120 : 0);
+    if (el && !task.disentuh) win.scrollTo(0, el.getBoundingClientRect().top + win.scrollY - 120);
   } catch {}
   finishTask(task, result);
 }

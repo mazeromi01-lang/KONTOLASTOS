@@ -194,7 +194,7 @@ function draw(){
   $('#go').textContent=dq?'Download':S.m==='pantau'?'Pantau':'Cari';
 }
 const API='/.netlify/functions/api';let DIRECT=false;
-const SCRAMJET_SERVICE_URL='/scramjet/?embed=1&v=9';
+const SCRAMJET_SERVICE_URL='/scramjet/?embed=1&v=10';
 let sjReady=false,sjFrameBooted=false,sjWaiters=[],sjPending=null,sjSequence=0,sjLastStage='';
 const sjShell=$('#sj-auto-shell'),sjFrame=$('#sj-auto-frame'),sjStatus=$('#sj-auto-status'),sjProgress=$('#sj-auto-progress'),sjResults=$('#sj-auto-results');
 const SJ_SITES=['Insta Stories Viewer','IQSaved','Path Social','AnonyIG Story','AnonyIG Profile','StoriesIG.info','StoriesIG.com','FastDL','Imginn','AnonyViewer','AnonyIG.io','Insnoop','Inviziogram','Dolphin Radar','Snapgram Story','Snapgram Downloader','IGExport','Anonystoryviewer','Anonystory','AnonStories'];
@@ -281,7 +281,7 @@ async function ensureScramjetReady(){
     waiter.timer=setTimeout(()=>{
       sjWaiters=sjWaiters.filter(item=>item!==waiter);
       sjReady=false;sjFrameBooted=false;
-      reject(new Error('[V9] Scramjet belum siap setelah 100 detik. Tahap terakhir: '+(sjLastStage||'tidak ada sinyal dari browser Scramjet')));
+      reject(new Error('[V10] Scramjet belum siap setelah 100 detik. Tahap terakhir: '+(sjLastStage||'tidak ada sinyal dari browser Scramjet')));
     },100000);
     sjWaiters.push(waiter);
   });
