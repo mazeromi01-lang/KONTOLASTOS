@@ -180,6 +180,49 @@ function polos(img) {
   } catch { return false; }
 }
 
+const UTAMA = ["Insta Stories Viewer", "IQSaved", "Path Social"];
+const JUNK = "footer,nav,ins,[class*='advert' i],[class*='banner' i],[class*='logo' i]";
+const dataCache = new WeakMap();
+const rawSrc = (img) => img.currentSrc || img.src || "";
+
+function urutanSitus() {
+  let simpan = [];
+  try { simpan = JSON.parse(localStorage.getItem("roti-utama") || "[]"); } catch {}
+  const utama = [...new Set([...simpan, ...UTAMA])].map((n) => VIEWERS.find((s) => s.name === n)).filter(Boolean);
+  return { sites: [...utama, ...VIEWERS.filter((s) => !utama.includes(s))], jumlahUtama: utama.length };
+}
+
+// Gambar disalin jadi data URL supaya tetap tampil di halaman Roti.
+function keData(img) {
+  if (dataCache.has(img)) return dataCache.get(img);
+  try {
+    const skala = Math.min(1, 900 / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth * skala;
+    canvas.height = img.naturalHeight * skala;
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    const data = canvas.toDataURL("image/jpeg", 0.85);
+    dataCache.set(img, data);
+    return data;
+  } catch { return ""; }
+}
+
+function bukaSorotan(win, task) {
+  const tab = [...win.document.querySelectorAll("button,a,li,[role='tab']")].find((e) =>
+    /^\s*(highlights?|sorotan)\s*$/i.test(e.textContent) && !e.closest("nav,footer") && isVisible(win, e));
+  if (!tab) return false;
+  task.preTab = new Set([...win.document.images].map(rawSrc));
+  tab.click();
+  return true;
+}
+
+function gabung(a, b) {
+  if (!a) return b;
+  const unik = (x, y) => [...new Map([...x, ...y].map((i) => [i.url, i])).values()].slice(0, 24);
+  return { ...a, ...b, avatar: a.avatar || b.avatar, bio: b.bio || a.bio, stats: { ...a.stats, ...b.stats },
+    media: unik(a.media, b.media), highlights: unik(a.highlights, b.highlights) };
+}
+
 function extractPage(win, client, task) {
   const doc = win.document;
   const bodyText = String(doc.body?.innerText || doc.body?.textContent || "").replace(/\s+/g, " ").trim();
@@ -397,7 +440,6 @@ function finishTask(task, result) {
 async function runAutomaticSearch(username, mode, jobId, pilihan) {
   if (jobRunning) throw new Error("Mesin Scramjet sedang menyelesaikan pencarian lain.");
   if (!frame) throw new Error("Browser Scramjet belum siap.");
-  jobRunning = true;
   cancelRequested = false;
   activeJobId = jobId;
   let { sites, jumlahUtama } = urutanSitus(); // utama dulu, sisanya cadangan
@@ -405,6 +447,7 @@ async function runAutomaticSearch(username, mode, jobId, pilihan) {
   if (satu) sites = [satu];
   const results = [];
   sendToRoti("started", { jobId, username, mode, total: sites.length });
+  jobRunning = true;
   try {
     for (let index = 0; index < sites.length; index++) {
       if (cancelRequested) break;

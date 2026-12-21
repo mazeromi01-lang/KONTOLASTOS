@@ -10,7 +10,7 @@ const netlify = await readFile(new URL('../netlify.toml', import.meta.url), 'utf
 
 assert.match(html, /id="sj-auto-shell"/);
 assert.match(html, /id="sj-auto-frame"/);
-assert.match(html, /SCRAMJET_SERVICE_URL='\/scramjet\/\?embed=1&v=8'/);
+assert.match(html, /SCRAMJET_SERVICE_URL='\/scramjet\/\?embed=1&v=9'/);
 assert.match(html, /runScramjetSearch\(q,mode\)/);
 assert.match(html, /Cukup isi username satu kali di Roti/);
 assert.doesNotMatch(html, /Masukkan username Instagram\. Scramjet akan membuka situs viewer/);
