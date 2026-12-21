@@ -21,7 +21,14 @@ const VIEWERS = [
   { name: "AnonStories", url: "https://anonstories.org/", modes: ["story"] }
 ];
 
+const TIKTOK_VIEWERS = [
+  { name: "TTViewer", url: "https://ttviewer.net/id" },
+  { name: "TokViewer", url: "https://tokviewer.net/id" },
+  { name: "TikVib", url: "https://www.tikvib.com/" },
+  { name: "TikLooker Repost", url: "https://tiklooker.com/id/tiktok-repost-viewer" }
+];
 const ALLOWED_HOSTS = [
+  "ttviewer.net", "tokviewer.net", "tikvib.com", "tiklooker.com",
   "anonyig.com", "insta-stories-viewer.com", "storiesig.info", "snapgram.io",
   "igexport.com", "iqsaved.com", "pathsocial.com", "anonyviewer.com",
   "storiesig.com", "fastdl.app", "imginn.com", "dolphinradar.com",
@@ -37,6 +44,8 @@ let frame;
 let activeTask = null;
 let activeJobId = null;
 let jobRunning = false;
+let lastClient = null;
+let lastBefore = null;
 let cancelRequested = false;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -219,10 +228,32 @@ function muatGambar(win) {
   }
 }
 
+// Ambil semua foto/video yang sedang tampil di jendela situs (dipakai untuk Sorotan).
+function ambilTampilan() {
+  const win = frameEl.contentWindow;
+  muatGambar(win);
+  const items = [], seen = new Set();
+  for (const el of win.document.querySelectorAll("img,video")) {
+    const video = el.tagName === "VIDEO";
+    const src = video ? el.currentSrc || el.src || el.querySelector("source")?.src : rawSrc(el);
+    if (!src || seen.has(src) || lastBefore?.has(src) || /\.svg(\?|$)/i.test(src) || el.closest(JUNK) || !isVisible(win, el)) continue;
+    if (!video && (el.naturalWidth < 60 || el.naturalHeight < 60 || polos(el))) continue;
+    seen.add(src);
+    const url = (video ? "" : keData(el)) || unproxyUrl(src, lastClient, win);
+    const cover = video ? (el.poster ? unproxyUrl(el.poster, lastClient, win) : null) : url;
+    if (url) items.push({ type: video ? "video" : "image", url, cover });
+    if (items.length >= 60) break;
+  }
+  return items;
+}
+
 function bukaSorotan(win, task) {
-  const tab = [...win.document.querySelectorAll("button,a,li,[role='tab']")].find((e) =>
-    /^\s*(highlights?|sorotan)\s*$/i.test(e.textContent) && !e.closest("nav,footer") && isVisible(win, e));
+  const cocok = [...win.document.querySelectorAll("button,a,li,[role='tab'],div,span")].filter((e) =>
+    e.textContent.length < 30 && /^\W*(highlights?|sorotan)\b[^a-z]*$/i.test(e.textContent.trim()) &&
+    !e.closest("nav,footer") && isVisible(win, e));
+  let tab = cocok[0];
   if (!tab) return false;
+  for (const e of cocok) if (tab.contains(e)) tab = e;
   task.preTab = new Set([...win.document.images].map(rawSrc));
   tab.click();
   return true;
@@ -396,7 +427,7 @@ async function automateCurrentPage(win, client, task) {
     try {
       muatGambar(win);
       await sleep(600);
-      task.before = new Set([...win.document.images].map(rawSrc));
+      task.before = lastBefore = new Set([...win.document.images].map(rawSrc));
       setInputValue(win, field, task.username);
       await sleep(160);
       if (button) button.click();
@@ -430,6 +461,7 @@ RotiAutoSearchPlugin = class extends $scramjetUtils.ManagedPlugin {
   install(scramjetFrame) {
     super.install(scramjetFrame);
     this.tap(scramjetFrame.hooks.init.post, (context) => {
+      if (context.isTopLevel) lastClient = context.client;
       if (!context.isTopLevel || !activeTask || activeTask.done) return;
       let host = "";
       try { host = new URL(context.client.url.href).hostname; } catch { return; }
@@ -458,7 +490,9 @@ async function runAutomaticSearch(username, mode, jobId, pilihan) {
   cancelRequested = false;
   activeJobId = jobId;
   let { sites, jumlahUtama } = urutanSitus(); // utama dulu, sisanya cadangan
-  const satu = VIEWERS.find((s) => s.name === pilihan);
+  const tt = mode === "tiktok";
+  if (tt) { sites = TIKTOK_VIEWERS; jumlahUtama = sites.length; }
+  const satu = (tt ? TIKTOK_VIEWERS : VIEWERS).find((s) => s.name === pilihan);
   if (satu) sites = [satu];
   const results = [];
   sendToRoti("started", { jobId, username, mode, total: sites.length });
@@ -487,7 +521,7 @@ async function runAutomaticSearch(username, mode, jobId, pilihan) {
       await sleep(650);
     }
     const berhasil = results.filter((item) => item.ok).map((item) => item.site);
-    try { if (berhasil.length) localStorage.setItem("roti-utama", JSON.stringify(berhasil)); } catch {}
+    try { if (berhasil.length && !tt) localStorage.setItem("roti-utama", JSON.stringify(berhasil)); } catch {}
     sendToRoti("complete", { jobId, username, mode, results, total: results.length, found: results.filter((item) => item.ok).length, cancelled: cancelRequested });
     say(`Selesai. ${results.filter((item) => item.ok).length} dari ${results.length} situs mengembalikan hasil yang cocok.`);
     return results;
@@ -579,7 +613,7 @@ window.addEventListener("message", (event) => {
     const username = String(event.data.username || "").trim().replace(/^@/, "");
     const mode = String(event.data.mode || "profile");
     const jobId = String(event.data.jobId || "");
-    if (!/^[A-Za-z0-9._]{1,30}$/.test(username) || !["profile", "story", "highlights"].includes(mode) || !jobId) {
+    if (!/^[A-Za-z0-9._]{1,30}$/.test(username) || !["profile", "story", "highlights", "tiktok"].includes(mode) || !jobId) {
       sendToRoti("error", { jobId, message: "Username atau jenis pencarian tidak valid." });
       return;
     }
@@ -588,6 +622,10 @@ window.addEventListener("message", (event) => {
       sendToRoti("error", { jobId, message: error.message || "Pencarian otomatis gagal." });
       say(error.message || "Pencarian otomatis gagal.");
     });
+  } else if (event.data.type === "grab") {
+    let media = [];
+    try { media = ambilTampilan(); } catch {}
+    sendToRoti("grabbed", { media });
   } else if (event.data.type === "cancel") {
     cancelRequested = true;
     if (activeTask) finishTask(activeTask, { ok: false, status: "cancelled", site: activeTask.site.name, message: "Pencarian dibatalkan." });
