@@ -160,6 +160,49 @@ function compactNumber(value) {
   return Number.isFinite(number) ? number : null;
 }
 
+const UTAMA = ["Insta Stories Viewer", "IQSaved", "Path Social"];
+const JUNK = "footer,nav,ins,[class*='advert' i],[class*='banner' i],[class*='logo' i]";
+const dataCache = new WeakMap();
+const rawSrc = (img) => img.currentSrc || img.src || "";
+
+function urutanSitus() {
+  let simpan = [];
+  try { simpan = JSON.parse(localStorage.getItem("roti-utama") || "[]"); } catch {}
+  const utama = [...new Set([...simpan, ...UTAMA])].map((n) => VIEWERS.find((s) => s.name === n)).filter(Boolean);
+  return { sites: [...utama, ...VIEWERS.filter((s) => !utama.includes(s))], jumlahUtama: utama.length };
+}
+
+// Gambar disalin jadi data URL supaya tetap tampil di halaman Roti.
+function keData(img) {
+  if (dataCache.has(img)) return dataCache.get(img);
+  try {
+    const skala = Math.min(1, 900 / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth * skala;
+    canvas.height = img.naturalHeight * skala;
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    const data = canvas.toDataURL("image/jpeg", 0.85);
+    dataCache.set(img, data);
+    return data;
+  } catch { return ""; }
+}
+
+function bukaSorotan(win, task) {
+  const tab = [...win.document.querySelectorAll("button,a,li,[role='tab']")].find((e) =>
+    /^\s*(highlights?|sorotan)\s*$/i.test(e.textContent) && !e.closest("nav,footer") && isVisible(win, e));
+  if (!tab) return false;
+  task.preTab = new Set([...win.document.images].map(rawSrc));
+  tab.click();
+  return true;
+}
+
+function gabung(a, b) {
+  if (!a) return b;
+  const unik = (x, y) => [...new Map([...x, ...y].map((i) => [i.url, i])).values()].slice(0, 24);
+  return { ...a, ...b, avatar: a.avatar || b.avatar, bio: b.bio || a.bio, stats: { ...a.stats, ...b.stats },
+    media: unik(a.media, b.media), highlights: unik(a.highlights, b.highlights) };
+}
+
 function extractPage(win, client, task) {
   const doc = win.document;
   const bodyText = String(doc.body?.innerText || doc.body?.textContent || "").replace(/\s+/g, " ").trim();
@@ -189,20 +232,26 @@ function extractPage(win, client, task) {
     if (number !== null) stats[label] = number;
   }
 
-  const media = [];
-  const seen = new Set();
-  for (const img of [...doc.querySelectorAll("img")]) {
-    if (!isVisible(win, img)) continue;
-    const url = unproxyUrl(img.currentSrc || img.src || img.getAttribute("src"), client, win);
-    if (!url || !/^https:\/\//i.test(url) || seen.has(url)) continue;
-    const alt = [img.alt, img.title, img.getAttribute("aria-label")].join(" ").toLowerCase();
-    const parentHref = img.closest("a[href]")?.href || "";
-    const likelyMedia = /cdninstagram|fbcdn\.net|instagram/i.test(url) ||
-      (img.naturalWidth >= 160 && img.naturalHeight >= 160 && (alt.includes(username) || parentHref.toLowerCase().includes(username)));
-    if (!likelyMedia || img.naturalWidth < 90 || img.naturalHeight < 90) continue;
-    seen.add(url);
-    media.push({ type: "image", url, cover: url, title: img.alt || "Media publik" });
-    if (media.length >= 24) break;
+  if (!Object.values(stats).some(Boolean)) for (const key in stats) delete stats[key];
+
+  const media = [], highlights = [], seen = new Set();
+  let avatar = "";
+  for (const img of doc.images) {
+    const src = rawSrc(img);
+    if (!src || seen.has(src) || task.before?.has(src) || /\.svg(\?|$)/i.test(src) || img.closest(JUNK) ||
+      !isVisible(win, img) || img.naturalWidth < 40 || img.naturalHeight < 40) continue;
+    seen.add(src);
+    const info = `${img.alt} ${img.className} ${img.parentElement?.className || ""}`.toLowerCase();
+    const square = Math.abs(img.naturalWidth - img.naturalHeight) < img.naturalWidth * 0.1;
+    const url = keData(img) || unproxyUrl(src, client, win);
+    if (!url) continue;
+    if (img.closest("[class*='highlight' i],[class*='sorotan' i]") || (task.preTab && !task.preTab.has(src))) {
+      highlights.push({ url, title: String(img.alt || img.parentElement?.innerText || img.parentElement?.parentElement?.innerText || "").trim().slice(0, 30) });
+    } else if (!avatar && square && (info.includes(username) || /avatar|profile|user-?pic/.test(info))) {
+      avatar = url;
+    } else if (img.naturalWidth >= 90 && img.naturalHeight >= 90 && media.length < 24) {
+      media.push({ type: "image", url, cover: url, title: img.alt || "Media publik" });
+    }
   }
   for (const video of [...doc.querySelectorAll("video")]) {
     const raw = video.currentSrc || video.src || video.querySelector("source")?.src;
@@ -217,18 +266,15 @@ function extractPage(win, client, task) {
     .filter((element) => isVisible(win, element))
     .map((element) => String(element.innerText || element.textContent || "").trim())
     .filter(Boolean);
-  const meaningful = Object.keys(stats).length > 0 || media.length > 0 || instaLinks.length > 0;
+  const meaningful = Object.keys(stats).length > 0 || media.length > 0 || highlights.length > 0 || !!avatar;
   const matched = allTextHasUser || currentUrl.toLowerCase().includes(username) || instaLinks.some((url) => url.toLowerCase().includes(username));
   if (!matched || !meaningful) {
     return { ok: false, status: "no_match", site: task.site.name, message: "Form sudah dicoba, tetapi hasil profil/media yang cocok belum ditemukan." };
   }
 
-  const avatar = media[0]?.url || "";
-  const name = headings.find((text) => text.toLowerCase() !== username && text.length < 100) || task.username;
-  const summaryIndex = lower.indexOf(username);
-  const summary = summaryIndex >= 0
-    ? bodyText.slice(Math.max(0, summaryIndex - 140), Math.min(bodyText.length, summaryIndex + 1200))
-    : bodyText.slice(0, 1000);
+  const name = (headings[0] || task.username).replace(/\s*\(.*$/, "").slice(0, 80) || task.username;
+  const bio = [...doc.querySelectorAll("[class*='bio' i]")].filter((e) => isVisible(win, e))
+    .map((e) => String(e.innerText || "").trim()).find((t) => t && t.length < 300) || "";
   return {
     ok: true,
     status: "found",
@@ -240,7 +286,8 @@ function extractPage(win, client, task) {
     stats,
     media,
     postLinks: instaLinks,
-    summary,
+    highlights,
+    bio,
     mode: task.mode,
   };
 }
@@ -254,18 +301,29 @@ async function waitForBody(win, timeout = 3500) {
   return false;
 }
 
-async function waitForResult(win, client, task, timeout = 6500) {
+// Tunggu data asli selesai dimuat (bukan template 0), lalu buka tab Sorotan.
+async function waitForResult(win, client, task, timeout = 14000) {
   const start = Date.now();
-  let last = null;
-  while (Date.now() - start < timeout) {
+  let last = null, sig = "", stableAt = 0;
+  while (Date.now() - start < timeout && !task.done) {
     try {
+      win.scrollTo(0, 1e6);
       const result = extractPage(win, client, task);
-      if (result.ok || ["blocked", "login_required"].includes(result.status)) return result;
+      if (["blocked", "login_required"].includes(result.status)) return task.best || result;
       last = result;
+      if (result.ok) {
+        task.best = gabung(task.best, result);
+        const now = JSON.stringify([result.stats, result.media.length, result.highlights.length]);
+        if (now !== sig) { sig = now; stableAt = Date.now(); }
+        else if (Date.now() - stableAt > 2500) {
+          if (task.preTab || !bukaSorotan(win, task)) break;
+          sig = "";
+        }
+      }
     } catch {}
-    await sleep(500);
+    await sleep(700);
   }
-  return last || { ok: false, status: "no_result", site: task.site.name, message: "Tidak ada hasil yang terbaca." };
+  return task.best || last || { ok: false, status: "no_result", site: task.site.name, message: "Tidak ada hasil yang terbaca." };
 }
 
 async function automateCurrentPage(win, client, task) {
@@ -295,6 +353,9 @@ async function automateCurrentPage(win, client, task) {
     const { form, button } = findSubmitControl(win, field);
     task.submitted = true;
     try {
+      win.scrollTo(0, 1e6);
+      await sleep(600);
+      task.before = new Set([...win.document.images].map(rawSrc));
       setInputValue(win, field, task.username);
       await sleep(160);
       if (button) button.click();
@@ -351,7 +412,7 @@ async function runAutomaticSearch(username, mode, jobId) {
   jobRunning = true;
   cancelRequested = false;
   activeJobId = jobId;
-  const sites = VIEWERS; // Every registered viewer is checked for each search mode.
+  const { sites, jumlahUtama } = urutanSitus(); // utama dulu, sisanya cadangan
   const results = [];
   sendToRoti("started", { jobId, username, mode, total: sites.length });
   try {
@@ -364,18 +425,22 @@ async function runAutomaticSearch(username, mode, jobId) {
         const task = { site, username, mode, submitted: false, done: false, resolve, timer: null };
         activeTask = task;
         task.timer = setTimeout(() => {
-          finishTask(task, { ok: false, status: "timeout", site: site.name, message: "Waktu situs habis; lanjut ke sumber berikutnya." });
-        }, 15000);
+          finishTask(task, task.best || { ok: false, status: "timeout", site: site.name, message: "Waktu situs habis; lanjut ke sumber berikutnya." });
+        }, 30000);
         try { frame.go(site.url); }
         catch (error) { finishTask(task, { ok: false, status: "navigation_error", site: site.name, message: error.message || "Situs gagal dibuka." }); }
       });
       activeTask = null;
       results.push(result);
       sendToRoti("site-result", { jobId, result, index: index + 1, total: sites.length });
+      const ok = results.filter((item) => item.ok);
+      if (index + 1 >= jumlahUtama && ok.length && (ok.some((item) => item.highlights.length) || index + 1 >= jumlahUtama + 3)) break;
       await sleep(650);
     }
-    sendToRoti("complete", { jobId, username, mode, results, total: sites.length, found: results.filter((item) => item.ok).length, cancelled: cancelRequested });
-    say(`Selesai. ${results.filter((item) => item.ok).length} dari ${sites.length} situs mengembalikan hasil yang cocok.`);
+    const berhasil = results.filter((item) => item.ok).map((item) => item.site);
+    try { if (berhasil.length) localStorage.setItem("roti-utama", JSON.stringify(berhasil)); } catch {}
+    sendToRoti("complete", { jobId, username, mode, results, total: results.length, found: results.filter((item) => item.ok).length, cancelled: cancelRequested });
+    say(`Selesai. ${results.filter((item) => item.ok).length} dari ${results.length} situs mengembalikan hasil yang cocok.`);
     return results;
   } finally {
     activeTask = null;
@@ -479,7 +544,5 @@ window.addEventListener("message", (event) => {
     if (activeTask) finishTask(activeTask, { ok: false, status: "cancelled", site: activeTask.site.name, message: "Pencarian dibatalkan." });
   }
 });
-
-init();
 
 init();
