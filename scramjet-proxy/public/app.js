@@ -22,13 +22,12 @@ const VIEWERS = [
 ];
 
 const TIKTOK_VIEWERS = [
-  { name: "TTViewer", url: "https://ttviewer.net/id" },
   { name: "TokViewer", url: "https://tokviewer.net/id" },
   { name: "TikVib", url: "https://www.tikvib.com/" },
   { name: "TikLooker Repost", url: "https://tiklooker.com/id/tiktok-repost-viewer" }
 ];
 const ALLOWED_HOSTS = [
-  "ttviewer.net", "tokviewer.net", "tikvib.com", "tiklooker.com",
+  "tokviewer.net", "tikvib.com", "tiklooker.com",
   "anonyig.com", "insta-stories-viewer.com", "storiesig.info", "snapgram.io",
   "igexport.com", "iqsaved.com", "pathsocial.com", "anonyviewer.com",
   "storiesig.com", "fastdl.app", "imginn.com", "dolphinradar.com",
@@ -41,7 +40,6 @@ const statusEl = $("#status");
 const frameEl = $("#sj-frame");
 let controller;
 let frame;
-let activeTask = null;
 let activeJobId = null;
 let jobRunning = false;
 let lastClient = null;
@@ -272,7 +270,7 @@ function extractPage(win, client, task) {
   const lower = bodyText.toLowerCase();
   const username = task.username.toLowerCase();
   const currentUrl = client?.url?.href || win.location.href;
-  const blocked = /captcha|verify (that )?you are human|unusual traffic|access denied|checking your browser|robot check|security challenge|cloudflare ray id|too many requests|rate limit|http\s*429|\b429\b|temporarily blocked|automated requests/i.test(bodyText);
+  const blocked = /captcha|verify (that )?you are human|unusual traffic|access denied|checking your browser|robot check|security challenge|cloudflare ray id|too many requests|rate limit|http\s*429|\b429\b|temporarily blocked|access blocked|have been blocked|automated requests/i.test(bodyText);
   const loginPrompt = /log in to continue|login to continue|sign in to continue|masuk untuk melanjutkan/i.test(bodyText);
   if (blocked) return { ok: false, status: "blocked", site: task.site.name, message: "Situs meminta verifikasi/menolak otomatisasi; dilewati tanpa melewati CAPTCHA." };
   if (loginPrompt && !lower.includes(username)) return { ok: false, status: "login_required", site: task.site.name, message: "Situs meminta login; Roti tidak mengirim kredensial." };
@@ -314,11 +312,21 @@ function extractPage(win, client, task) {
     const square = Math.abs(img.naturalWidth - img.naturalHeight) < img.naturalWidth * 0.1;
     const url = keData(img) || unproxyUrl(src, client, win);
     if (!url) continue;
-    if (img.closest("[class*='highlight' i],[class*='sorotan' i]") || (task.preTab && !task.preTab.has(src))) {
+    let asal = src + " " + unproxyUrl(src, client, win);
+    try { asal = decodeURIComponent(decodeURIComponent(asal)); } catch {}
+    const social = /cdninstagram|fbcdn|scontent|tiktokcdn|ibyteimg|byteimg|muscdn/i.test(asal);
+    let kartu = img, unduh = false;
+    for (let i = 0; i < 3 && kartu.parentElement; i++) {
+      kartu = kartu.parentElement;
+      if (kartu.querySelectorAll("img").length > 1) break;
+      if ([...kartu.querySelectorAll("a,button")].some((e) => e.hasAttribute("download") || /download|unduh|simpan/i.test(e.textContent))) unduh = true;
+    }
+    const asli = social || unduh;
+    if (asli && (img.closest("[class*='highlight' i],[class*='sorotan' i]") || (task.preTab && !task.preTab.has(src)))) {
       highlights.push({ url, title: String(img.alt || img.parentElement?.innerText || img.parentElement?.parentElement?.innerText || "").trim().slice(0, 30) });
-    } else if (!avatar && square && (info.includes(username) || /avatar|profile|user-?pic/.test(info))) {
+    } else if (!avatar && square && (social || info.includes(username)) && (info.includes(username) || /avatar|profile|user-?pic/.test(info))) {
       avatar = url;
-    } else if (img.naturalWidth >= 90 && img.naturalHeight >= 90 && media.length < 24) {
+    } else if (asli && img.naturalWidth >= 90 && img.naturalHeight >= 90 && media.length < 24) {
       media.push({ type: "image", url, cover: url, title: img.alt || "Media publik" });
     }
   }
@@ -332,9 +340,9 @@ function extractPage(win, client, task) {
   }
 
   const headings = [...doc.querySelectorAll("h1,h2,[class*='username' i],[class*='profile-name' i]")]
-    .filter((element) => isVisible(win, element))
+    .filter((element) => isVisible(win, element) && element.parentElement?.parentElement?.textContent.toLowerCase().includes(username))
     .map((element) => String(element.innerText || element.textContent || "").trim())
-    .filter(Boolean);
+    .filter((t) => t && t.length < 60 && !/faq|pertanyaan|viewer|download|unduh|cara |how |why |mengapa|stor(y|ies)|anonim|anonymous|instagram|tiktok/i.test(t));
   const meaningful = Object.keys(stats).length > 0 || media.length > 0 || highlights.length > 0 || !!avatar;
   const matched = allTextHasUser || currentUrl.toLowerCase().includes(username) || instaLinks.some((url) => url.toLowerCase().includes(username));
   if (!matched || !meaningful) {
@@ -364,14 +372,14 @@ function extractPage(win, client, task) {
 async function waitForBody(win, timeout = 3500) {
   const start = Date.now();
   while (Date.now() - start < timeout) {
-    try { if (win.document?.body) return true; } catch {}
+    try { if (win.document?.body && win.document.readyState === "complete") return true; } catch {}
     await sleep(200);
   }
-  return false;
+  try { return !!win.document.body; } catch { return false; }
 }
 
 // Tunggu data asli selesai dimuat (bukan template 0), lalu buka tab Sorotan.
-async function waitForResult(win, client, task, timeout = task.single ? 25000 : 14000) {
+async function waitForResult(win, client, task, timeout = task.single ? 35000 : 25000) {
   const start = Date.now();
   let last = null, sig = "", stableAt = 0;
   while (Date.now() - start < timeout && !task.done) {
@@ -384,7 +392,7 @@ async function waitForResult(win, client, task, timeout = task.single ? 25000 : 
         task.best = gabung(task.best, result);
         const now = JSON.stringify([result.stats, result.media.length, result.highlights.length]);
         if (now !== sig) { sig = now; stableAt = Date.now(); }
-        else if (Date.now() - stableAt > 2500) {
+        else if (Date.now() - stableAt > 4000) {
           if (task.preTab || !bukaSorotan(win, task)) break;
           sig = "";
         }
@@ -396,17 +404,17 @@ async function waitForResult(win, client, task, timeout = task.single ? 25000 : 
 }
 
 async function automateCurrentPage(win, client, task) {
-  if (!await waitForBody(win)) {
+  if (!await waitForBody(win, 15000)) {
     finishTask(task, { ok: false, status: "page_error", site: task.site.name, message: "Halaman tidak selesai dimuat." });
     return;
   }
   for (const type of ["wheel", "touchstart", "pointerdown", "keydown"]) {
     win.addEventListener(type, (event) => { if (event.isTrusted) task.disentuh = true; }, { passive: true, capture: true });
   }
-  await sleep(500);
+  await sleep(1500);
   let pageText = "";
   try { pageText = win.document.body?.innerText || ""; } catch {}
-  if (/captcha|verify (that )?you are human|unusual traffic|access denied|security challenge|too many requests|rate limit|http\s*429|\b429\b|temporarily blocked|automated requests/i.test(pageText)) {
+  if (/captcha|verify (that )?you are human|unusual traffic|access denied|security challenge|too many requests|rate limit|http\s*429|\b429\b|temporarily blocked|access blocked|have been blocked|automated requests/i.test(pageText)) {
     finishTask(task, { ok: false, status: "blocked", site: task.site.name, message: "Situs meminta verifikasi/menolak otomatisasi; dilewati." });
     return;
   }
@@ -414,7 +422,7 @@ async function automateCurrentPage(win, client, task) {
   if (!task.submitted) {
     const start = Date.now();
     let field = findSearchField(win);
-    while (!field && Date.now() - start < 2200) {
+    while (!field && Date.now() - start < 8000) {
       await sleep(250);
       field = findSearchField(win);
     }
@@ -454,79 +462,82 @@ async function automateCurrentPage(win, client, task) {
 }
 
 // Dibuat setelah aset Scramjet dimuat oleh initBootstrap().
+const slots = []; // 3 jendela = 3 otak yang bekerja bersamaan
 let RotiAutoSearchPlugin;
 function defineAutoSearchPlugin() {
 RotiAutoSearchPlugin = class extends $scramjetUtils.ManagedPlugin {
-  constructor() { super("roti-auto-search", []); }
+  constructor(slot) { super("roti-auto-search", []); this.rotiSlot = slot; }
   install(scramjetFrame) {
     super.install(scramjetFrame);
     this.tap(scramjetFrame.hooks.init.post, (context) => {
-      if (context.isTopLevel) lastClient = context.client;
-      if (!context.isTopLevel || !activeTask || activeTask.done) return;
+      if (!context.isTopLevel) return;
+      lastClient = context.client;
+      const task = this.rotiSlot.task;
+      if (!task || task.done) return;
       let host = "";
       try { host = new URL(context.client.url.href).hostname; } catch { return; }
-      const expectedHost = new URL(activeTask.site.url).hostname;
-      if (!hostMatches(host, expectedHost)) return;
-      const task = activeTask;
+      if (!hostMatches(host, new URL(task.site.url).hostname)) return;
       void automateCurrentPage(context.window, context.client, task).catch((error) => {
         finishTask(task, { ok: false, status: "automation_error", site: task.site.name, message: error.message || "Otomasi gagal." });
       });
     });
   }
-}
-;
+};
 }
 
 function finishTask(task, result) {
-  if (!task || task.done || activeTask !== task) return;
+  if (!task || task.done) return;
   task.done = true;
   clearTimeout(task.timer);
-  if (typeof task.resolve === "function") task.resolve(result);
+  task.resolve(result);
+}
+function stopAll(status, message) {
+  for (const { task } of slots) if (task) finishTask(task, task.best || { ok: false, status, site: task.site.name, message });
 }
 
 async function runAutomaticSearch(username, mode, jobId, pilihan) {
   if (jobRunning) throw new Error("Mesin Scramjet sedang menyelesaikan pencarian lain.");
-  if (!frame) throw new Error("Browser Scramjet belum siap.");
+  if (!slots.length) throw new Error("Browser Scramjet belum siap.");
   cancelRequested = false;
   activeJobId = jobId;
-  let { sites, jumlahUtama } = urutanSitus(); // utama dulu, sisanya cadangan
   const tt = mode === "tiktok";
-  if (tt) { sites = TIKTOK_VIEWERS; jumlahUtama = sites.length; }
   const satu = (tt ? TIKTOK_VIEWERS : VIEWERS).find((s) => s.name === pilihan);
-  if (satu) sites = [satu];
-  const results = [];
-  sendToRoti("started", { jobId, username, mode, total: sites.length });
+  const antre = satu ? [satu] : [...(tt ? TIKTOK_VIEWERS : urutanSitus().sites)];
+  const total = antre.length, results = [], pakai = slots.slice(0, satu ? 1 : 3), mulai = Date.now();
+  let nomor = 0, cukup = false;
+  slots.forEach(({ el }, i) => {
+    el.hidden = i >= pakai.length;
+    el.style.cssText = !el.hidden && pakai.length > 1 ? "display:block;width:100%;height:33.3vh;min-height:0;border:0" : "";
+  });
+  sendToRoti("started", { jobId, username, mode, total });
   jobRunning = true;
   try {
-    for (let index = 0; index < sites.length; index++) {
-      if (cancelRequested) break;
-      const site = sites[index];
-      sendToRoti("progress", { jobId, index: index + 1, total: sites.length, site: site.name, status: "Membuka situs dan mencari form…" });
-      say(`Otomasi ${index + 1}/${sites.length}: membuka ${site.name}…`);
-      const result = await new Promise((resolve) => {
-        const task = { site, username, mode, single: !!satu, submitted: false, done: false, resolve, timer: null };
-        activeTask = task;
-        task.timer = setTimeout(() => {
-          finishTask(task, task.best || { ok: false, status: "timeout", site: site.name, message: "Waktu situs habis; lanjut ke sumber berikutnya." });
-        }, satu ? 45000 : 30000);
-        try { frame.go(site.url); }
-        catch (error) { finishTask(task, { ok: false, status: "navigation_error", site: site.name, message: error.message || "Situs gagal dibuka." }); }
-      });
-      activeTask = null;
-      results.push(result);
-      sendToRoti("site-result", { jobId, result, index: index + 1, total: sites.length });
-      const ok = results.filter((item) => item.ok);
-      if (result.ok && result.avatar && Object.keys(result.stats).length) break;
-      if (index + 1 >= jumlahUtama && ok.length && (ok.some((item) => item.highlights.length) || index + 1 >= jumlahUtama + 3)) break;
-      await sleep(650);
-    }
+    await Promise.all(pakai.map(async (slot) => {
+      while (antre.length && !cancelRequested && !cukup && Date.now() - mulai < 120000) {
+        const site = antre.shift(), index = ++nomor;
+        sendToRoti("progress", { jobId, index, total, site: site.name, status: "Memuat penuh lalu mencari…" });
+        const result = await new Promise((resolve) => {
+          const task = slot.task = { site, username, mode, single: !!satu, submitted: false, done: false, resolve, timer: null };
+          const gagal = (status, message) => finishTask(task, task.best || { ok: false, status, site: site.name, message });
+          task.timer = setTimeout(() => gagal("timeout", "Waktu situs habis."), satu ? 60000 : 50000);
+          new Promise((r) => r(slot.frame.go(site.url))).catch((e) => gagal("navigation_error", e.message || "Situs gagal dibuka."));
+        });
+        slot.task = null;
+        results.push(result);
+        sendToRoti("site-result", { jobId, result, index, total });
+        if (!cukup && result.ok && Object.keys(result.stats).length && (result.avatar || result.media.length)) {
+          cukup = true;
+          stopAll("skipped", "Hasil sudah didapat.");
+        }
+      }
+    }));
     const berhasil = results.filter((item) => item.ok).map((item) => item.site);
     try { if (berhasil.length && !tt) localStorage.setItem("roti-utama", JSON.stringify(berhasil)); } catch {}
-    sendToRoti("complete", { jobId, username, mode, results, total: results.length, found: results.filter((item) => item.ok).length, cancelled: cancelRequested });
-    say(`Selesai. ${results.filter((item) => item.ok).length} dari ${results.length} situs mengembalikan hasil yang cocok.`);
+    sendToRoti("complete", { jobId, username, mode, results, total: results.length, found: berhasil.length, cancelled: cancelRequested });
+    say(`Selesai. ${berhasil.length} dari ${results.length} situs memberi hasil.`);
     return results;
   } finally {
-    activeTask = null;
+    slots.forEach((slot) => { slot.task = null; });
     activeJobId = null;
     jobRunning = false;
   }
@@ -538,17 +549,24 @@ async function init() {
     controller = await initBootstrap();
     defineAutoSearchPlugin();
     await controller.wait();
-    const cachePlugin = new $scramjetUtils.HttpCachePlugin();
-    const urlWatcher = new $scramjetUtils.UrlWatcherPlugin((url) => {
-      try { address.value = url; } catch {}
-    });
-    const catchEscapedLinks = new $scramjetUtils.CatchEscapedLinksPlugin((url) =>
-      new URL(`/?goto=${encodeURIComponent(url.href)}`, location.origin)
-    );
-    const robotPlugin = new RotiAutoSearchPlugin();
-    frame = controller.createFrame(frameEl, {
-      plugins: [cachePlugin, urlWatcher, catchEscapedLinks, robotPlugin]
-    });
+    const buat = (el) => {
+      const slot = { el, task: null };
+      slot.frame = controller.createFrame(el, { plugins: [
+        new $scramjetUtils.HttpCachePlugin(),
+        new $scramjetUtils.UrlWatcherPlugin((url) => { try { address.value = url; } catch {} }),
+        new $scramjetUtils.CatchEscapedLinksPlugin((url) => new URL(`/?goto=${encodeURIComponent(url.href)}`, location.origin)),
+        new RotiAutoSearchPlugin(slot)
+      ] });
+      slots.push(slot);
+      return slot;
+    };
+    frame = buat(frameEl).frame;
+    let akhir = frameEl;
+    for (let i = 1; i < 3; i++) {
+      const el = frameEl.cloneNode();
+      el.id = "sj-frame-" + i; el.hidden = true;
+      akhir.after(el); akhir = el; buat(el);
+    }
     const params = new URLSearchParams(location.search);
     const user = (params.get("username") || "").replace(/^@/, "").trim();
     $("#username").value = user;
@@ -628,7 +646,7 @@ window.addEventListener("message", (event) => {
     sendToRoti("grabbed", { media });
   } else if (event.data.type === "cancel") {
     cancelRequested = true;
-    if (activeTask) finishTask(activeTask, { ok: false, status: "cancelled", site: activeTask.site.name, message: "Pencarian dibatalkan." });
+    stopAll("cancelled", "Pencarian dibatalkan.");
   }
 });
 

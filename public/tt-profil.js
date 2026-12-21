@@ -13,7 +13,7 @@ function ttSites(handle){
       out.scrollIntoView({behavior:'smooth'});
     }catch(e){out.replaceChildren(note0(e.message))}
   }
-  return h('div',{},note0('Lihat juga lewat situs viewer'),h('div',{class:'acts'},['Otomatis','TTViewer','TokViewer','TikVib','TikLooker Repost'].map(n=>h('button',{class:'btn ghost',onclick:()=>run(n==='Otomatis'?'':n)},n))),out);
+  return h('div',{},note0('Lihat juga lewat situs viewer'),h('div',{class:'acts'},['Otomatis','TokViewer','TikVib','TikLooker Repost'].map(n=>h('button',{class:'btn ghost',onclick:()=>run(n==='Otomatis'?'':n)},n))),out);
 }
 window.ttGagal=(q,e)=>{const u=handleOf(q);$('#out').replaceChildren(h('div',{class:'card'},h('p',{class:'t'},'@'+u),note0('Profil langsung belum bisa dimuat: '+e.message),ttSites(u)))};
 const base=showProfile,API='https://www.tikwm.com/api';
@@ -53,7 +53,7 @@ function extras(u,card){
       const next=people?d.time:d.cursor;
       if(d.hasMore&&next){const more=h('button',{class:'btn ghost',style:'margin-top:12px',onclick:()=>{more.remove();load(kind,next,box,mine)}},'Muat lagi');pane.append(more)}
       else if(!box.children.length)pane.append(note('Tidak ada data publik.'));
-    }catch(e){if(mine===turn){wait.textContent='Belum bisa dimuat: daftarnya disembunyikan pemilik akun, atau sumber gratis tidak menyediakannya.'}}
+    }catch(e){if(mine===turn){wait.textContent='Belum bisa dimuat. Pesan sumber: '+e.message}}
   }
   function show(kind){
     const mine=++turn;pane.replaceChildren();if(grid)grid.style.display=kind?'none':'';
@@ -67,5 +67,13 @@ function extras(u,card){
   if(grid)grid.before(bar,pane);else card.append(bar,pane);
   bar.after(ttSites(u.handle));
 }
+const sel=$('#sj-site'),chips=h('div',{class:'acts',style:'justify-content:center'});
+const paint=()=>chips.replaceChildren(...[...sel.options].map(o=>h('button',{type:'button',class:sel.value===o.value?'btn':'btn ghost',style:'padding:8px 12px;font-size:13px',onclick:()=>{sel.value=o.value;sel.dispatchEvent(new Event('change'));paint();if($('#q').value)go()}},o.text)));
+paint();$('#sj-pick').append(chips);
+const hideBtn=h('button',{type:'button',class:'btn ghost'});
+const setHide=v=>{sjFrame.style.cssText=v?'position:fixed;inset:0;opacity:0;pointer-events:none;z-index:-1':'';hideBtn.textContent=v?'Tampilkan penelusuran':'Sembunyikan penelusuran';try{localStorage.setItem('rm_hide',v?'1':'')}catch{}};
+hideBtn.onclick=()=>setHide(!sjFrame.style.opacity);
+let hidden=false;try{hidden=!!localStorage.getItem('rm_hide')}catch{}
+setHide(hidden);$('#sj-auto-cancel').before(hideBtn);
 showProfile=d=>{base(d);if(S.p==='tiktok'&&!d.officialOnly)extras(d.user,$('#out').querySelector('.card'))};
 })();
