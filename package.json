@@ -1,0 +1,16 @@
+{
+  "name": "roti-manis-web",
+  "version": "1.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node scripts/install-ytdlp.mjs && node scripts/install-scramjet.mjs",
+    "check": "node --check scripts/install-scramjet.mjs && node --check scramjet-proxy/public/bootstrap-init.js && node --check scramjet-proxy/public/app.js && node --check netlify/functions/api.js && node --check netlify/functions/instagram-providers.js && node --check netlify/functions/ytdlp.js && node --check scripts/install-ytdlp.mjs && node --check scripts/test-ytdlp.mjs && node --check scripts/test-instagram-providers.mjs && node --check scripts/test-instagram-provider-routes.mjs && node --check scripts/test-scramjet-ui.mjs && node scripts/check-inline-html.mjs",
+    "test": "node scripts/test-ytdlp.mjs && node scripts/test-tiktok-profile-ui.mjs && node scripts/test-instagram-native-ui.mjs && node scripts/test-instagram-providers.mjs && node scripts/test-instagram-provider-routes.mjs && node scripts/test-scramjet-ui.mjs"
+  },
+  "dependencies": {
+    "@mercuryworkshop/proxy-bootstrap": "0.0.5"
+  }
+}

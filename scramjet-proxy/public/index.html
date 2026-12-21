@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#171321">
+  <title>Roti Manis · Scramjet Instagram Viewer</title>
+  <script src="/scramjet/bootstrap-init.js?v=6"></script>
+  <style>
+    :root{color-scheme:dark;background:#100e18;color:#f7f4ff;font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+    *{box-sizing:border-box}body{margin:0;padding:18px;background:linear-gradient(145deg,#1d1730,#100e18 58%)}
+    main{max-width:1100px;margin:auto}.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+    h1{font-size:22px;margin:0}.sub{color:#bdb4d2;font-size:13px;margin:3px 0 0}
+    .bar,.tools,.sites,.status{background:#211c2d;border:1px solid #393149;border-radius:16px;padding:12px;margin-bottom:12px}
+    .bar{display:flex;gap:8px;align-items:center}.bar input{flex:1;min-width:0}.bar input,.user{background:#100e18;border:1px solid #453a5a;border-radius:10px;padding:12px;color:#fff;font:inherit;outline:none}
+    button{border:0;border-radius:10px;background:#8055d6;color:white;font:600 14px system-ui;padding:11px 14px;cursor:pointer}
+    button.alt{background:#373044;color:#eee8ff}button:disabled{opacity:.5;cursor:wait}
+    .tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.tools label{color:#bdb4d2;font-size:13px}
+    .sites{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px}
+    .site{border:1px solid #393149;border-radius:12px;padding:10px;background:#171321;min-width:0}
+    .site b{display:block;font-size:14px}.site small{display:block;color:#aaa0bd;margin:3px 0 9px}
+    .site button{width:100%;font-size:12px;padding:8px}
+    #sj-frame{width:100%;height:min(72vh,780px);min-height:500px;border:1px solid #393149;border-radius:16px;background:white}
+    #status{color:#d9c8ff;font-size:13px}.warning{color:#bdb4d2;font-size:12px;margin:12px 2px}
+    @media(max-width:560px){body{padding:10px}.bar{flex-wrap:wrap}.bar input{flex-basis:100%}#sj-frame{height:68vh;min-height:440px}}
+    body.embedded{padding:0;background:transparent}
+    body.embedded .top,body.embedded #address-form,body.embedded .tools,body.embedded .sites,body.embedded .warning{display:none!important}
+    body.embedded main{max-width:none;margin:0;padding:0}
+    body.embedded #sj-frame{display:block;width:100%;height:580px;min-height:420px;border:0;border-radius:12px}
+    @media(max-width:560px){body.embedded #sj-frame{height:520px;min-height:380px}}
+  </style>
+</head>
+<body>
+<main>
+  <header class="top"><div><h1>Roti Manis · Browser Scramjet</h1><p class="sub">Roti mengendalikan browser ini untuk membuka viewer publik, mengisi username, menekan pencarian, lalu mengirim hasil yang terbaca kembali ke halaman Roti.</p></div></header>
+  <form class="bar" id="address-form">
+    <button type="button" class="alt" id="back" aria-label="Kembali">‹</button>
+    <button type="button" class="alt" id="forward" aria-label="Maju">›</button>
+    <button type="button" class="alt" id="reload" aria-label="Muat ulang">↻</button>
+    <input id="address" type="url" placeholder="Pilih situs viewer atau tempel URL yang didukung" autocomplete="off" spellcheck="false">
+    <button type="submit" id="go">Buka</button>
+  </form>
+  <div class="tools">
+    <label for="username">Username IG untuk disalin:</label>
+    <input class="user" id="username" placeholder="namaakun" autocomplete="off" spellcheck="false">
+    <button type="button" class="alt" id="copy-user">Salin username</button>
+    <span id="status">Menyiapkan Scramjet…</span>
+  </div>
+  <section class="sites" id="sites" aria-label="Daftar situs viewer"></section>
+  <iframe id="sj-frame" title="Situs viewer yang dimuat melalui Scramjet" referrerpolicy="strict-origin-when-cross-origin" allow="clipboard-read; clipboard-write; fullscreen; autoplay"></iframe>
+  <p class="warning">Gunakan hanya untuk konten publik. Jangan masukkan password Instagram, kode OTP, cookie, atau data login pada situs viewer pihak ketiga. Scramjet memakai relay Wisp publik pihak ketiga; operator relay dapat melihat domain tujuan dan metadata koneksi. Gunakan hanya konten publik dan jangan masukkan data rahasia. Akun privat dan Close Friends tidak dapat diakses. Beberapa provider dapat tidak tersedia atau menolak pemuatan melalui proxy.</p>
+</main>
+<script src="/scramjet/app.js?v=6"></script>
+</body>
+</html>
