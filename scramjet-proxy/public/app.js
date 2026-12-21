@@ -152,55 +152,32 @@ function unproxyUrl(raw, client, win) {
 
 function compactNumber(value) {
   if (!value) return null;
-  const normalized = String(value).trim().replace(/,/g, "");
-  const match = normalized.match(/([0-9]+(?:\.[0-9]+)?)\s*([kmb])?/i);
-  if (!match) return null;
-  const factor = { k: 1e3, m: 1e6, b: 1e9 }[String(match[2] || "").toLowerCase()] || 1;
-  const number = Math.round(Number(match[1]) * factor);
+  let text = String(value).trim().toLowerCase();
+  const suffix = text.match(/(rb|jt|k|m|b)$/)?.[1] || "";
+  text = text.replace(/[^0-9.,]/g, "");
+  if (!suffix && /^\d{1,3}([.,]\d{3})+$/.test(text)) text = text.replace(/[.,]/g, "");
+  else text = text.replace(",", ".");
+  const number = Math.round(parseFloat(text) * ({ k: 1e3, rb: 1e3, m: 1e6, jt: 1e6, b: 1e9 }[suffix] || 1));
   return Number.isFinite(number) ? number : null;
 }
 
-const UTAMA = ["Insta Stories Viewer", "IQSaved", "Path Social"];
-const JUNK = "footer,nav,ins,[class*='advert' i],[class*='banner' i],[class*='logo' i]";
-const dataCache = new WeakMap();
-const rawSrc = (img) => img.currentSrc || img.src || "";
-
-function urutanSitus() {
-  let simpan = [];
-  try { simpan = JSON.parse(localStorage.getItem("roti-utama") || "[]"); } catch {}
-  const utama = [...new Set([...simpan, ...UTAMA])].map((n) => VIEWERS.find((s) => s.name === n)).filter(Boolean);
-  return { sites: [...utama, ...VIEWERS.filter((s) => !utama.includes(s))], jumlahUtama: utama.length };
-}
-
-// Gambar disalin jadi data URL supaya tetap tampil di halaman Roti.
-function keData(img) {
-  if (dataCache.has(img)) return dataCache.get(img);
+// Siluet abu-abu bawaan situs bukan foto profil.
+function polos(img) {
   try {
-    const skala = Math.min(1, 900 / Math.max(img.naturalWidth, img.naturalHeight));
     const canvas = document.createElement("canvas");
-    canvas.width = img.naturalWidth * skala;
-    canvas.height = img.naturalHeight * skala;
-    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-    const data = canvas.toDataURL("image/jpeg", 0.85);
-    dataCache.set(img, data);
-    return data;
-  } catch { return ""; }
-}
-
-function bukaSorotan(win, task) {
-  const tab = [...win.document.querySelectorAll("button,a,li,[role='tab']")].find((e) =>
-    /^\s*(highlights?|sorotan)\s*$/i.test(e.textContent) && !e.closest("nav,footer") && isVisible(win, e));
-  if (!tab) return false;
-  task.preTab = new Set([...win.document.images].map(rawSrc));
-  tab.click();
-  return true;
-}
-
-function gabung(a, b) {
-  if (!a) return b;
-  const unik = (x, y) => [...new Map([...x, ...y].map((i) => [i.url, i])).values()].slice(0, 24);
-  return { ...a, ...b, avatar: a.avatar || b.avatar, bio: b.bio || a.bio, stats: { ...a.stats, ...b.stats },
-    media: unik(a.media, b.media), highlights: unik(a.highlights, b.highlights) };
+    canvas.width = canvas.height = 24;
+    const context = canvas.getContext("2d");
+    context.drawImage(img, 0, 0, 24, 24);
+    const d = context.getImageData(0, 0, 24, 24).data;
+    const count = {};
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] && Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 12) return false;
+      const key = d[i + 3] ? d[i] >> 4 : 16;
+      count[key] = (count[key] || 0) + 1;
+    }
+    const [x = 0, y = 0] = Object.values(count).sort((p, q) => q - p);
+    return (x + y) / 576 > 0.75;
+  } catch { return false; }
 }
 
 function extractPage(win, client, task) {
@@ -220,25 +197,31 @@ function extractPage(win, client, task) {
     .filter((url) => /^https:\/\/(?:www\.)?instagram\.com\//i.test(url) && /\/(?:p|reel|stories|tv)\//i.test(url))
     .slice(0, 30);
 
-  const stats = {};
   const statRules = [
-    ["Pengikut", /([0-9][0-9.,]*\s*[kmb]?)\s*(?:followers|follower|pengikut)/i],
-    ["Mengikuti", /([0-9][0-9.,]*\s*[kmb]?)\s*(?:following|mengikuti)/i],
-    ["Postingan", /([0-9][0-9.,]*\s*[kmb]?)\s*(?:posts|postingan)/i],
+    ["Pengikut", /([0-9][0-9.,]*\s*(?:rb|jt|[kmb])?)\s*(?:followers|follower|pengikut)/i],
+    ["Mengikuti", /([0-9][0-9.,]*\s*(?:rb|jt|[kmb])?)\s*(?:following|mengikuti|berikutnya|diikuti)/i],
+    ["Postingan", /([0-9][0-9.,]*\s*(?:rb|jt|[kmb])?)\s*(?:posts|postingan)/i],
   ];
-  for (const [label, regex] of statRules) {
-    const match = bodyText.match(regex);
-    const number = compactNumber(match?.[1]);
-    if (number !== null) stats[label] = number;
+  // Angka hanya diambil dari blok kecil yang memuat username, bukan teks promosi halaman.
+  let stats = {}, sempit = Infinity;
+  for (const el of doc.querySelectorAll("div,section,header,article,main")) {
+    const raw = String(el.textContent || "").replace(/\s+/g, " ");
+    if (raw.length >= sempit || raw.length > 600 || !raw.toLowerCase().includes(username)) continue;
+    const text = String(el.innerText || raw).replace(/\s+/g, " ");
+    const found = {};
+    for (const [label, regex] of statRules) {
+      const number = compactNumber(text.match(regex)?.[1]);
+      if (number !== null) found[label] = number;
+    }
+    if (Object.keys(found).length >= 2) { stats = found; sempit = raw.length; }
   }
-
   if (!Object.values(stats).some(Boolean)) for (const key in stats) delete stats[key];
 
   const media = [], highlights = [], seen = new Set();
   let avatar = "";
   for (const img of doc.images) {
     const src = rawSrc(img);
-    if (!src || seen.has(src) || task.before?.has(src) || /\.svg(\?|$)/i.test(src) || img.closest(JUNK) ||
+    if (!src || seen.has(src) || task.before?.has(src) || /\.svg(\?|$)/i.test(src) || img.closest(JUNK) || /default|placeholder|no[-_]?avatar|blank/i.test(src) || polos(img) ||
       !isVisible(win, img) || img.naturalWidth < 40 || img.naturalHeight < 40) continue;
     seen.add(src);
     const info = `${img.alt} ${img.className} ${img.parentElement?.className || ""}`.toLowerCase();
@@ -302,7 +285,7 @@ async function waitForBody(win, timeout = 3500) {
 }
 
 // Tunggu data asli selesai dimuat (bukan template 0), lalu buka tab Sorotan.
-async function waitForResult(win, client, task, timeout = 14000) {
+async function waitForResult(win, client, task, timeout = task.single ? 25000 : 14000) {
   const start = Date.now();
   let last = null, sig = "", stableAt = 0;
   while (Date.now() - start < timeout && !task.done) {
@@ -373,6 +356,11 @@ async function automateCurrentPage(win, client, task) {
   }
 
   const result = await waitForResult(win, client, task);
+  if (task.single) try {
+    const el = [...win.document.body.querySelectorAll("*")].find((e) => !e.children.length &&
+      e.textContent.toLowerCase().includes(task.username.toLowerCase()) && isVisible(win, e));
+    win.scrollTo(0, el ? el.getBoundingClientRect().top + win.scrollY - 120 : 0);
+  } catch {}
   finishTask(task, result);
 }
 
@@ -406,13 +394,15 @@ function finishTask(task, result) {
   if (typeof task.resolve === "function") task.resolve(result);
 }
 
-async function runAutomaticSearch(username, mode, jobId) {
+async function runAutomaticSearch(username, mode, jobId, pilihan) {
   if (jobRunning) throw new Error("Mesin Scramjet sedang menyelesaikan pencarian lain.");
   if (!frame) throw new Error("Browser Scramjet belum siap.");
   jobRunning = true;
   cancelRequested = false;
   activeJobId = jobId;
-  const { sites, jumlahUtama } = urutanSitus(); // utama dulu, sisanya cadangan
+  let { sites, jumlahUtama } = urutanSitus(); // utama dulu, sisanya cadangan
+  const satu = VIEWERS.find((s) => s.name === pilihan);
+  if (satu) sites = [satu];
   const results = [];
   sendToRoti("started", { jobId, username, mode, total: sites.length });
   try {
@@ -422,11 +412,11 @@ async function runAutomaticSearch(username, mode, jobId) {
       sendToRoti("progress", { jobId, index: index + 1, total: sites.length, site: site.name, status: "Membuka situs dan mencari form…" });
       say(`Otomasi ${index + 1}/${sites.length}: membuka ${site.name}…`);
       const result = await new Promise((resolve) => {
-        const task = { site, username, mode, submitted: false, done: false, resolve, timer: null };
+        const task = { site, username, mode, single: !!satu, submitted: false, done: false, resolve, timer: null };
         activeTask = task;
         task.timer = setTimeout(() => {
           finishTask(task, task.best || { ok: false, status: "timeout", site: site.name, message: "Waktu situs habis; lanjut ke sumber berikutnya." });
-        }, 30000);
+        }, satu ? 45000 : 30000);
         try { frame.go(site.url); }
         catch (error) { finishTask(task, { ok: false, status: "navigation_error", site: site.name, message: error.message || "Situs gagal dibuka." }); }
       });
@@ -434,6 +424,7 @@ async function runAutomaticSearch(username, mode, jobId) {
       results.push(result);
       sendToRoti("site-result", { jobId, result, index: index + 1, total: sites.length });
       const ok = results.filter((item) => item.ok);
+      if (result.ok && result.avatar && Object.keys(result.stats).length) break;
       if (index + 1 >= jumlahUtama && ok.length && (ok.some((item) => item.highlights.length) || index + 1 >= jumlahUtama + 3)) break;
       await sleep(650);
     }
@@ -535,7 +526,7 @@ window.addEventListener("message", (event) => {
       return;
     }
     $("#username").value = username;
-    runAutomaticSearch(username, mode, jobId).catch((error) => {
+    runAutomaticSearch(username, mode, jobId, String(event.data.site || "")).catch((error) => {
       sendToRoti("error", { jobId, message: error.message || "Pencarian otomatis gagal." });
       say(error.message || "Pencarian otomatis gagal.");
     });
