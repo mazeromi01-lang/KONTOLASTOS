@@ -1,3 +1,5 @@
+// iOS < 15.4 tidak punya BroadcastChannel (dipakai Controller untuk sinkron cookie antar-tab)
+if(typeof BroadcastChannel==='undefined'){window.BroadcastChannel=class{postMessage(){}addEventListener(){}removeEventListener(){}close(){}}}
 // iOS < 16 tidak punya AbortSignal.timeout
 if(typeof AbortSignal!=='undefined'&&!AbortSignal.timeout){AbortSignal.timeout=ms=>{const c=new AbortController();setTimeout(()=>c.abort(),ms);return c.signal}}
 /* Roti Manis static Scramjet bootstrap: Netlify assets + public Wisp relays. */

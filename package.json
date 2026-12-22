@@ -11,6 +11,7 @@
     "test": "node scripts/test-ytdlp.mjs && node scripts/test-tiktok-profile-ui.mjs && node scripts/test-instagram-native-ui.mjs && node scripts/test-instagram-providers.mjs && node scripts/test-instagram-provider-routes.mjs && node scripts/test-scramjet-ui.mjs"
   },
   "dependencies": {
-    "@mercuryworkshop/proxy-bootstrap": "0.0.5"
+    "@mercuryworkshop/proxy-bootstrap": "0.0.5",
+    "esbuild": "0.25.10"
   }
 }

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { bootstrap } from '@mercuryworkshop/proxy-bootstrap';
+import { transform } from 'esbuild';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = path.join(ROOT, 'public');
@@ -43,6 +44,14 @@ try {
     await fs.copyFile(sourcePath, destinationPath);
     console.log(`Copied ${source} -> public/${destination}`);
   }
+
+  // iOS < 16.4 tidak bisa membaca blok static{} di scramjet.js; terjemahkan ke sintaks lama.
+  const coreFile = path.join(PUBLIC, 'scramjet/scramjet.js');
+  const core = await transform((await fs.readFile(coreFile, 'utf8')).replaceAll('(?i:url)', '[uU][rR][lL]'), {
+    target: 'safari15', minifyWhitespace: true, charset: 'utf8',
+    banner: 'if(!Object.hasOwn)Object.hasOwn=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);',
+  });
+  await fs.writeFile(coreFile, core.code, 'utf8');
 
   await fs.mkdir(SCRAMJET_PUBLIC, { recursive: true });
   await fs.copyFile(path.join(ROOT, 'scramjet-proxy/public/index.html'), path.join(SCRAMJET_PUBLIC, 'index.html'));
