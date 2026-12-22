@@ -59,6 +59,7 @@ input:focus{border-color:var(--red);box-shadow:0 0 0 4px rgba(225,29,46,.12)}
 .post-viewer .btn.ghost{background:#333;color:#fff}
 .post-viewer .btn{padding:10px 14px}
 .grid a.btn{position:absolute;left:6px;right:6px;bottom:6px;padding:7px;font-size:13px;border-radius:10px}
+.sj-auto-shell.full{position:fixed;inset:0;z-index:9999;margin:0;border-radius:0;display:flex;flex-direction:column;background:var(--bg);padding:calc(8px + env(safe-area-inset-top,0px)) 8px calc(8px + env(safe-area-inset-bottom,0px))}.sj-auto-shell.full[hidden]{display:none}.sj-auto-shell.full .sj-auto-frame{flex:1;height:auto;min-height:0}.sj-auto-shell.full .sj-auto-results,.sj-auto-shell.full .sj-auto-track{display:none}
 @media(max-width:600px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.post-actions{flex-direction:column;gap:4px}.post-actions .btn{flex:none;width:100%;padding:6px 4px;font-size:11px}.grid a.btn{padding:6px 4px;font-size:11px}}
 .ig-embed-frame{display:block;width:100%;min-height:720px;border:0;border-radius:14px;background:#fff;margin-top:14px}
 .sj-config{display:flex;gap:8px;align-items:center;margin-top:12px}
@@ -126,7 +127,7 @@ footer a{color:var(--red);font-weight:700;text-decoration:none}
 <p class="hint" id="hint"></p>
 <div class="sj-pick" id="sj-pick" hidden>Pakai situs <select id="sj-site" hidden></select><div role="note" style="margin:10px 0;padding:10px 12px;border:1px solid var(--red);border-radius:12px;color:var(--red);font-weight:700;font-size:13px">⚠️ Saran saya: PILIH SALAH SATU WEB SAJA, JANGAN OTOMATIS.</div></div>
 <section class="sj-auto-shell" id="sj-auto-shell" hidden aria-live="polite">
-  <div class="sj-auto-head"><div><div class="sj-auto-title">Otak pencarian Scramjet</div><div class="sj-auto-status" id="sj-auto-status">Menyiapkan browser otomatis…</div></div><button class="btn ghost" id="sj-auto-cancel" type="button">Hentikan</button></div>
+  <div class="sj-auto-head"><div><div class="sj-auto-title">Otak pencarian Scramjet</div><div class="sj-auto-status" id="sj-auto-status">Menyiapkan browser otomatis…</div></div><button class="btn ghost" id="sj-full" type="button">⛶ Layar penuh</button><button class="btn ghost" id="sj-auto-cancel" type="button">Hentikan</button></div>
   <div class="sj-auto-track"><i id="sj-auto-progress"></i></div>
   <div class="sj-auto-results" id="sj-auto-results"></div>
   <iframe class="sj-auto-frame" id="sj-auto-frame" title="Browser Scramjet otomatis di dalam Roti Manis" referrerpolicy="strict-origin-when-cross-origin" allow="clipboard-read; clipboard-write; autoplay; fullscreen"></iframe>
@@ -216,6 +217,7 @@ function sjResultLine(result){
 }
 function sjHandleMessage(event){
   if(!sjFrame||event.source!==sjFrame.contentWindow||!event.data||event.data.channel!=='roti-scramjet')return;
+  if(event.data.type==='dl-status'){sjStatus.textContent=event.data.message;return}
   const data=event.data;
   if(data.type==='grabbed'){tampilkanSorotan(data.media||[]);return;}
   if(data.type==='stage'){
@@ -341,6 +343,7 @@ function showScramjetResults(batch,query,mode){
   blocks.push(h('p',{class:'mu'},'Sumber: '+best.site));
   $('#out').replaceChildren(...blocks);
 }
+$('#sj-full').addEventListener('click',()=>{const on=sjShell.classList.toggle('full');$('#sj-full').textContent=on?'✕ Keluar layar penuh':'⛶ Layar penuh'});
 $('#sj-auto-cancel').addEventListener('click',()=>{
   if(sjPending){sjFrame.contentWindow?.postMessage({channel:'roti-scramjet-parent',type:'cancel'},'*');const pending=sjPending;sjPending=null;clearTimeout(pending.timer);pending.resolve({results:pending.results,total:pending.total,found:pending.results.filter(item=>item.ok).length,cancelled:true})}
   sjStatusText('Pencarian dihentikan.');
@@ -391,7 +394,7 @@ function openPreview(src,type='image',poster=''){
   document.body.append(backdrop);document.addEventListener('keydown',onKey);
 }
 
-const dBtn=(u,label,name,cls)=>h('a',{class:'btn '+(cls||''),href:dlu(u,name),download:name,target:'_blank',rel:'noopener',onclick:e=>e.stopPropagation()},label);
+const dBtn=(u,label,name,cls)=>h('a',{class:'btn '+(cls||''),href:dlu(u,name),download:name,target:'_blank',rel:'noopener',onclick:e=>{e.stopPropagation();if(S.p==='instagram'&&sjFrame.getAttribute('src')&&!String(u).startsWith('data:')){e.preventDefault();sjFrame.contentWindow.postMessage({channel:'roti-scramjet-parent',type:'download',url:u,name},'*')}}},label);
 function showVideo(d){
   const name=(d.handle||'roti-manis')+'-'+Date.now();const acts=[];let body=[];
   if(d.embedHtml&&d.postUrl){

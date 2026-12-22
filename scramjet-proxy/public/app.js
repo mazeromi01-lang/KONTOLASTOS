@@ -49,6 +49,44 @@ let cancelRequested = false;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const say = (text) => { statusEl.textContent = text; };
 
+// Unduhan <a download> dilewatkan Chrome dari service worker (404), jadi ambil dulu lalu simpan sebagai blob.
+async function unduh(win, mentah, nama) {
+  const lapor = (message) => { say(message); sendToRoti("dl-status", { message }); };
+  lapor("Mengunduh file…");
+  for (const ambil of [() => fetch(mentah), () => win.fetch(unproxyUrl(mentah, lastClient, win))]) {
+    try {
+      const r = await ambil();
+      if (!r.ok || /text\/html/i.test(r.headers.get("content-type") || "")) continue;
+      const blob = await r.blob();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = nama && !/^https?:/.test(nama) ? nama : "roti-" + Date.now() + (blob.type.includes("image") ? ".jpg" : ".mp4");
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      return lapor("Unduhan dimulai.");
+    } catch {}
+  }
+  lapor("File tidak bisa diambil dari situs ini. Coba situs viewer lain.");
+}
+function pasangUnduh(el) {
+  let win, doc;
+  try { win = el.contentWindow; doc = win.document; } catch { return; }
+  if (doc.__rotiUnduh) return;
+  doc.__rotiUnduh = true;
+  const cek = (a) => {
+    const raw = Element.prototype.getAttribute.call(a, "href");
+    if (!raw || (!Element.prototype.hasAttribute.call(a, "download") && !/\.mp4(\?|$)/i.test(unproxyUrl(raw, lastClient, win)))) return false;
+    unduh(win, new URL(raw, location.origin).href, Element.prototype.getAttribute.call(a, "download"));
+    return true;
+  };
+  doc.addEventListener("click", (e) => {
+    const a = e.target.closest?.("a[href]");
+    if (a && cek(a)) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
+  const klik = win.HTMLAnchorElement.prototype.click;
+  win.HTMLAnchorElement.prototype.click = function () { if (!cek(this)) klik.call(this); };
+}
+
 function sendToRoti(type, data = {}) {
   if (window.parent === window) return;
   window.parent.postMessage({ channel: "roti-scramjet", type, ...data }, "*");
@@ -551,6 +589,7 @@ async function init() {
     await controller.wait();
     const buat = (el) => {
       const slot = { el, task: null };
+      el.addEventListener("load", () => pasangUnduh(el));
       slot.frame = controller.createFrame(el, { plugins: [
         new $scramjetUtils.HttpCachePlugin(),
         new $scramjetUtils.UrlWatcherPlugin((url) => { try { address.value = url; } catch {} }),
@@ -640,6 +679,9 @@ window.addEventListener("message", (event) => {
       sendToRoti("error", { jobId, message: error.message || "Pencarian otomatis gagal." });
       say(error.message || "Pencarian otomatis gagal.");
     });
+  } else if (event.data.type === "download") {
+    const el = [...document.querySelectorAll('iframe[id^="sj-frame"]')].find((f) => !f.hidden);
+    if (el) unduh(el.contentWindow, String(event.data.url || ""), String(event.data.name || ""));
   } else if (event.data.type === "grab") {
     let media = [];
     try { media = ambilTampilan(); } catch {}
