@@ -1,3 +1,5 @@
+// iOS < 16 tidak punya AbortSignal.timeout
+if(typeof AbortSignal!=='undefined'&&!AbortSignal.timeout){AbortSignal.timeout=ms=>{const c=new AbortController();setTimeout(()=>c.abort(),ms);return c.signal}}
 /* Roti Manis static Scramjet bootstrap: Netlify assets + public Wisp relays. */
 (function () {
   // Anura's public static Scramjet project documents this exact Wisp URL.

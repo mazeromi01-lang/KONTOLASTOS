@@ -169,6 +169,9 @@ footer a{color:var(--red);font-weight:700;text-decoration:none}
 </main>
 
 <script>
+// iOS < 16 tidak punya AbortSignal.timeout
+if(typeof AbortSignal!=='undefined'&&!AbortSignal.timeout){AbortSignal.timeout=ms=>{const c=new AbortController();setTimeout(()=>c.abort(),ms);return c.signal}}
+
 const $=s=>document.querySelector(s);
 const h=(t,a={},...c)=>{const e=document.createElement(t);for(const k in a){k==='class'?e.className=a[k]:k.startsWith('on')?e.addEventListener(k.slice(2),a[k]):e.setAttribute(k,a[k])}c.flat().forEach(x=>x!=null&&e.append(x));return e};
 const PL={tiktok:'TikTok',instagram:'Instagram',lain:'Lainnya'};
@@ -354,7 +357,7 @@ async function direct(p){
 async function api(p){
   let r,j=null,networkError='';
   try{r=await fetch(API+'?'+new URLSearchParams(p),{cache:'no-store',signal:AbortSignal.timeout(p.a==='story'||p.a==='profile'||p.a==='video'?55000:30000)});const raw=await r.text();try{j=JSON.parse(raw)}catch{}}
-  catch(e){networkError=e&&e.name==='TimeoutError'?'Backend terlalu lama merespons. Coba lagi.':(e&&e.message)||'jaringan tidak tersambung'}
+  catch(e){networkError=e&&(e.name==='TimeoutError'||e.name==='AbortError')?'Backend terlalu lama merespons. Coba lagi.':(e&&e.message)||'jaringan tidak tersambung'}
   if(!j){const f=await direct(p);if(f)return f;throw new Error('Backend Roti Manis belum aktif atau tidak mengirim JSON. Pastikan repo GitHub terhubung ke Netlify dan fungsi /.netlify/functions/api ikut ter-deploy. '+networkError)}
   if(!r.ok||j.error)throw new Error(j.error||'Gagal');DIRECT=false;return j}
 async function finishJob(result,action,label){
