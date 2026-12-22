@@ -491,11 +491,9 @@ async function automateCurrentPage(win, client, task) {
   }
 
   const result = await waitForResult(win, client, task);
-  if (task.single) try {
-    const el = [...win.document.body.querySelectorAll("*")].find((e) => !e.children.length &&
-      e.textContent.toLowerCase().includes(task.username.toLowerCase()) && isVisible(win, e));
-    if (el && !task.disentuh) win.scrollTo(0, el.getBoundingClientRect().top + win.scrollY - 120);
-  } catch {}
+  // Setelah hasil ketemu, tampilkan dari paling atas (kecuali pengguna sudah menggulir sendiri).
+  const keAtas = () => { try { if (!task.disentuh) win.scrollTo(0, 0); } catch {} };
+  keAtas(); setTimeout(keAtas, 800); setTimeout(keAtas, 2000);
   finishTask(task, result);
 }
 
